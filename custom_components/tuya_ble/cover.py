@@ -348,9 +348,9 @@ class TuyaBLECover(TuyaBLEEntity, CoverEntity):
         """Set new target temperature."""
         await self._update_cover_state(TuyaCoverState.CLOSE)
 
-    async def _async_wait_for_motor_state(self) -> bool:
-        """Refresh the motor state before sending a cover command."""
-        datapoint_id = self._mapping.cover_state_dp_id
+    async def _async_wait_for_position_refresh(self) -> bool:
+        """Refresh current position before sending a blind command."""
+        datapoint_id = self._mapping.cover_position_dp_id
         if (
             self.entity_description.key != "ble_blind_controller"
             or datapoint_id == 0
@@ -359,7 +359,7 @@ class TuyaBLECover(TuyaBLEEntity, CoverEntity):
         if await self._device.async_wait_for_datapoint_refresh(datapoint_id):
             return True
         _LOGGER.warning(
-            "Skipping cover command for %s because motor state DP %s was not refreshed",
+            "Skipping cover command for %s because position DP %s was not refreshed",
             self._device.name,
             datapoint_id,
         )
@@ -367,7 +367,7 @@ class TuyaBLECover(TuyaBLEEntity, CoverEntity):
 
     async def _update_cover_state(self, state: TuyaCoverState) -> None:
         if self._mapping.cover_state_dp_id != 0:
-            if not await self._async_wait_for_motor_state():
+            if not await self._async_wait_for_position_refresh():
                 return
             # In some circumstances (presumably due to a communication error in between where packets were lost)
             # It can be the case that the device does not update the state of the cover and does not accept new commands.
@@ -432,7 +432,7 @@ class TuyaBLECover(TuyaBLEEntity, CoverEntity):
         """Set cover position"""
         position = self._to_device_position(kwargs[ATTR_POSITION])
         if self._mapping.cover_position_set_dp != 0:
-            if not await self._async_wait_for_motor_state():
+            if not await self._async_wait_for_position_refresh():
                 return
             datapoint = self._device.datapoints.get_or_create(
                 self._mapping.cover_position_set_dp,
