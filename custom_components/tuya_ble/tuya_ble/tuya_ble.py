@@ -36,6 +36,7 @@ from .const import (
     NOTIFY_ATTEMPTS,
     NOTIFY_RETRY_DELAY,
     POST_CONNECT_DELAY,
+    POST_CONNECT_SETTLE_DELAY,
     DEFAULT_IDLE_DISCONNECT_DELAY,
     RECONNECT_BACKOFF_MAX,
     RECONNECT_BACKOFF_MIN,
@@ -1385,6 +1386,12 @@ class TuyaBLEDevice:
         await self._ensure_connected()
         if self._stopped:
             return False
+        if self._last_connected_at is not None:
+            settle_remaining = POST_CONNECT_SETTLE_DELAY - (
+                time.monotonic() - self._last_connected_at
+            )
+            if settle_remaining > 0:
+                await asyncio.sleep(settle_remaining)
         result = await self._send_packet_while_connected(
             code, data, 0, wait_for_response
         )

@@ -47,6 +47,8 @@ DEFAULT_IDLE_DISCONNECT_DELAY = 30
 # Give the link time to settle after connect and retry the notify
 # subscription on transient GATT errors (e.g. 133 on ESP32 proxies).
 POST_CONNECT_DELAY = 0.3
+# Let the blind finish connection setup before the first application packet.
+POST_CONNECT_SETTLE_DELAY = 0.1
 NOTIFY_ATTEMPTS = 3
 NOTIFY_RETRY_DELAY = 0.5
 
