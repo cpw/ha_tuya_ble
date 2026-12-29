@@ -14,6 +14,7 @@ from custom_components.tuya_ble.cover import get_mapping_by_device as get_cover_
 from custom_components.tuya_ble.devices import (
     TuyaBLECoordinator,
     get_device_info,
+    get_device_readable_name,
     get_device_product_info,
 )
 from custom_components.tuya_ble.select import TuyaBLESelect
@@ -153,3 +154,32 @@ async def test_sync_device_versions(hass: HomeAssistant, motor: TuyaBLEDevice) -
     assert entry.hw_version == "0.0"
     coordinator.async_update_device_info()
     assert registry.async_get_device(identifiers=identifiers) is entry
+
+
+@pytest.mark.parametrize("motor", ["mnet9kgf", "v3fzfd2y"], indirect=True)
+async def test_blind_names(hass: HomeAssistant, motor: TuyaBLEDevice) -> None:
+    """Keep the configured location on the device and its primary cover."""
+    credentials = motor._device_info
+    credentials.device_name = "Breakfast right"
+    discovery = Mock(address=motor.address)
+    manager = Mock(get_device_credentials=AsyncMock(return_value=credentials))
+    assert await get_device_readable_name(discovery, manager) == "Breakfast right"
+    info = get_device_info(motor)
+    assert info["name"] == "Breakfast right"
+    assert motor.product_id in info["model"]
+    (mapping,) = get_cover_mapping(motor)
+    cover = TuyaBLECover(
+        hass,
+        TuyaBLECoordinator(hass, motor),
+        motor,
+        get_device_product_info(motor),
+        mapping,
+    )
+    cover.platform = Mock(component_translations={}, platform_translations={})
+    assert cover.name is None
+    assert cover.unique_id == "test-device-ble_blind_controller"
+
+    credentials.device_name = None
+    fallback = f"{get_device_product_info(motor).name} 445566"
+    assert get_device_info(motor)["name"] == fallback
+    assert await get_device_readable_name(discovery, manager) == fallback

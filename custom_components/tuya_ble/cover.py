@@ -213,6 +213,9 @@ class TuyaBLECover(TuyaBLEEntity, CoverEntity):
     ) -> None:
         super().__init__(hass, coordinator, device, product, mapping.description)
         self._mapping = mapping
+        if product and product.prefer_device_name:
+            # The primary cover inherits the device name, including HA overrides.
+            self._attr_name = None
 
     def _to_ha_position(self, raw: Any) -> int:
         """Device position -> HA position (0 = closed, 100 = open)."""

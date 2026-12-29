@@ -79,6 +79,7 @@ class TuyaBLEProductInfo:
     watervalve: TuyaBLEWaterValveInfo | None = None
     lock: int | None = None
     model: str | None = None
+    prefer_device_name: bool = False
 
 
 class TuyaBLEEntity(CoordinatorEntity):
@@ -842,8 +843,12 @@ devices_database: dict[str, TuyaBLECategoryInfo] = {
             "kcy0x4pi": TuyaBLEProductInfo(name="Curtain Controller"),
             "cq7xquhj": TuyaBLEProductInfo(name="Curtain Robot"),
             "dy4dh1q0": TuyaBLEProductInfo(name="AOK AM24 Venetian Blinds Motor"),
-            "mnet9kgf": TuyaBLEProductInfo(name="AM25C/AM28C Roller Blind Motor"),
-            "v3fzfd2y": TuyaBLEProductInfo(name="AOK AM25 Roller Blinds Motor"),
+            "mnet9kgf": TuyaBLEProductInfo(
+                name="AM25C/AM28C Roller Blind Motor", prefer_device_name=True
+            ),
+            "v3fzfd2y": TuyaBLEProductInfo(
+                name="AOK AM25 Roller Blinds Motor", prefer_device_name=True
+            ),
             "dmpnppa5": TuyaBLEProductInfo(
                 name="A-OK AM25A Roller Blind Motor",
                 manufacturer="A-OK",
@@ -942,6 +947,20 @@ def get_short_address(address: str) -> str:
     return f"{results[-3]}{results[-2]}{results[-1]}"[-6:]
 
 
+def _product_device_name(
+    product: TuyaBLEProductInfo, name: str | None, address: str
+) -> str:
+    """Use the configured blind name when available, keeping the model separate."""
+    if (
+        product.prefer_device_name
+        and name
+        and name.strip()
+        and name.strip() != product.name
+    ):
+        return name.strip()
+    return f"{product.name} {get_short_address(address)}"
+
+
 async def get_device_readable_name(
     discovery_info: BluetoothServiceInfoBleak,
     manager: AbstaractTuyaBLEDeviceManager | None,
@@ -957,8 +976,10 @@ async def get_device_readable_name(
                 credentials.product_id,
             )
     short_address = get_short_address(discovery_info.address)
-    if product_info:
-        return "%s %s" % (product_info.name, short_address)
+    if product_info and credentials:
+        return _product_device_name(
+            product_info, credentials.device_name, discovery_info.address
+        )
     if credentials:
         return "%s %s" % (credentials.device_name, short_address)
     return "%s %s" % (discovery_info.device.name, short_address)
@@ -992,10 +1013,10 @@ def get_device_info(device: TuyaBLEDevice) -> DeviceInfo | None:
             or product_name,
             device.product_id,
         ),
-        name=("%s %s")
-        % (
-            product_name,
-            get_short_address(device.address),
+        name=(
+            _product_device_name(product_info, device.name, device.address)
+            if product_info
+            else f"{product_name} {get_short_address(device.address)}"
         ),
     )
     if device.hardware_version:
