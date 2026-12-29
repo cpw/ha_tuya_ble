@@ -417,7 +417,7 @@ class TuyaBLECover(TuyaBLEEntity, CoverEntity):
                 position,
             )
             if datapoint:
-                self._hass.create_task(datapoint.set_value(position))
+                await datapoint.set_value(position)
 
 
 async def async_setup_entry(
