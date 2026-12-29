@@ -348,8 +348,27 @@ class TuyaBLECover(TuyaBLEEntity, CoverEntity):
         """Set new target temperature."""
         await self._update_cover_state(TuyaCoverState.CLOSE)
 
+    async def _async_wait_for_motor_state(self) -> bool:
+        """Refresh the motor state before sending a cover command."""
+        datapoint_id = self._mapping.cover_state_dp_id
+        if (
+            self.entity_description.key != "ble_blind_controller"
+            or datapoint_id == 0
+        ):
+            return True
+        if await self._device.async_wait_for_datapoint_refresh(datapoint_id):
+            return True
+        _LOGGER.warning(
+            "Skipping cover command for %s because motor state DP %s was not refreshed",
+            self._device.name,
+            datapoint_id,
+        )
+        return False
+
     async def _update_cover_state(self, state: TuyaCoverState) -> None:
         if self._mapping.cover_state_dp_id != 0:
+            if not await self._async_wait_for_motor_state():
+                return
             # In some circumstances (presumably due to a communication error in between where packets were lost)
             # It can be the case that the device does not update the state of the cover and does not accept new commands.
             # This is why a timer is here to verify that the state is updated and to manually request the status update
@@ -360,10 +379,12 @@ class TuyaBLECover(TuyaBLEEntity, CoverEntity):
                     time_now=datetime.now(timezone.utc)
                 )
             )
-            self._update_cover_state_without_validation(state)
+            await self._update_cover_state_without_validation(state)
             self._update_ha_state_for_cover_state(state)
 
-    def _update_cover_state_without_validation(self, state: TuyaCoverState) -> None:
+    async def _update_cover_state_without_validation(
+        self, state: TuyaCoverState
+    ) -> None:
         if self._mapping.cover_state_dp_id != 0:
             device_state = self._to_device_state(state)
             datapoint = self._device.datapoints.get_or_create(
@@ -372,7 +393,7 @@ class TuyaBLECover(TuyaBLEEntity, CoverEntity):
                 device_state.value,
             )
             if datapoint:
-                self._hass.create_task(datapoint.set_value(device_state.value))
+                await datapoint.set_value(device_state.value)
 
     async def _validate_data_update_from_device_and_reconnect_if_needed(
         self,
@@ -411,6 +432,8 @@ class TuyaBLECover(TuyaBLEEntity, CoverEntity):
         """Set cover position"""
         position = self._to_device_position(kwargs[ATTR_POSITION])
         if self._mapping.cover_position_set_dp != 0:
+            if not await self._async_wait_for_motor_state():
+                return
             datapoint = self._device.datapoints.get_or_create(
                 self._mapping.cover_position_set_dp,
                 TuyaBLEDataPointType.DT_VALUE,
