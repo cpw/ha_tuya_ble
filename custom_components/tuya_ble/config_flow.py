@@ -74,8 +74,7 @@ from .const import (
     CONF_SEC_KEY,
     CONF_STATUS_RANGE,
     CONF_UUID,
-    DEFAULT_IDLE_DISCONNECT_DELAY,
-    DEFAULT_KEEP_CONNECTION,
+    connection_settings,
     DOMAIN,
 )
 from .devices import get_device_readable_name
@@ -381,17 +380,16 @@ def _validate_manual(
 
 def _settings_schema(defaults: dict[str, Any]) -> vol.Schema:
     """Schema for the connection policy."""
+    keep_connection, idle_delay = connection_settings(defaults)
     return vol.Schema(
         {
             vol.Required(
                 CONF_KEEP_CONNECTION,
-                default=defaults.get(CONF_KEEP_CONNECTION, DEFAULT_KEEP_CONNECTION),
+                default=keep_connection,
             ): bool,
             vol.Required(
                 CONF_IDLE_DISCONNECT_DELAY,
-                default=defaults.get(
-                    CONF_IDLE_DISCONNECT_DELAY, DEFAULT_IDLE_DISCONNECT_DELAY
-                ),
+                default=idle_delay,
             ): vol.All(vol.Coerce(int), vol.Range(min=5, max=3600)),
         }
     )

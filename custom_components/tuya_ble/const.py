@@ -1,7 +1,9 @@
 """The Tuya BLE integration."""
 
 from __future__ import annotations
+from collections.abc import Mapping
 from dataclasses import dataclass
+from typing import Any
 
 from enum import StrEnum
 from tuya_iot import TuyaCloudOpenAPIEndpoint
@@ -47,6 +49,22 @@ TUYA_RESPONSE_SUCCESS: Final = "success"
 TUYA_RESPONSE_PLATFORM_URL: Final = "platform_url"
 
 TUYA_DOMAIN: Final = "tuya"
+
+
+def connection_settings(options: Mapping[str, Any]) -> tuple[bool, int]:
+    """Resolve the same connection policy for setup, reload and the options form."""
+    # Allow time for a full travel and late position reports without polling.
+    blind = options.get(CONF_CATEGORY) == "cl" and options.get(CONF_PRODUCT_ID) in (
+        "v3fzfd2y",
+        "mnet9kgf",
+    )
+    return (
+        options.get(CONF_KEEP_CONNECTION, False if blind else DEFAULT_KEEP_CONNECTION),
+        options.get(
+            CONF_IDLE_DISCONNECT_DELAY, 90 if blind else DEFAULT_IDLE_DISCONNECT_DELAY
+        ),
+    )
+
 
 TUYA_SMART_APP: Final = "tuyaSmart"
 SMARTLIFE_APP: Final = "smartlife"

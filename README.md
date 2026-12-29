@@ -345,7 +345,7 @@ See a device marked Experimental you have? We could use real world testing feedb
     <tr>
       <td>AM25C/AM28C Roller Blind Motor</td>
       <td><code>mnet9kgf</code></td>
-      <td>Battery level and motor state.</td>
+      <td>Battery level and motor state. Like <code>v3fzfd2y</code>, defaults to on-demand BLE with a 90-second disconnect delay. Adjust this in connection settings for longer travel times.</td>
     </tr>
     <tr>
       <td>Tuya Smart Curtain Robot</td>

@@ -29,10 +29,7 @@ from .const import (
     CONF_PRODUCT_ID,
     CONF_SEC_KEY,
     CONF_UUID,
-    CONF_IDLE_DISCONNECT_DELAY,
-    CONF_KEEP_CONNECTION,
-    DEFAULT_IDLE_DISCONNECT_DELAY,
-    DEFAULT_KEEP_CONNECTION,
+    connection_settings,
     DOMAIN,
 )
 from .devices import TuyaBLECoordinator, TuyaBLEData, get_device_product_info
@@ -146,15 +143,12 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
 
     _async_stop_watching(entry)
     manager = HASSTuyaBLEDeviceManager(hass, entry.options.copy())
+    keep_connection, idle_delay = connection_settings(entry.options)
     device = TuyaBLEDevice(
         manager,
         ble_device,
-        keep_connection=entry.options.get(
-            CONF_KEEP_CONNECTION, DEFAULT_KEEP_CONNECTION
-        ),
-        idle_disconnect_delay=entry.options.get(
-            CONF_IDLE_DISCONNECT_DELAY, DEFAULT_IDLE_DISCONNECT_DELAY
-        ),
+        keep_connection=keep_connection,
+        idle_disconnect_delay=idle_delay,
     )
     await device.initialize()
     product_info = get_device_product_info(device)
@@ -238,15 +232,12 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
 async def _async_update_listener(hass: HomeAssistant, entry: ConfigEntry) -> None:
     """Handle options update."""
     data: TuyaBLEData = hass.data[DOMAIN][entry.entry_id]
-    if (
-        entry.options.get(CONF_KEEP_CONNECTION, DEFAULT_KEEP_CONNECTION)
-        != data.device.keep_connection
-        or entry.options.get(CONF_IDLE_DISCONNECT_DELAY, DEFAULT_IDLE_DISCONNECT_DELAY)
-        != data.device.idle_disconnect_delay
-        or any(
-            entry.options.get(key) != data.manager.data.get(key)
-            for key in CREDENTIAL_OPTION_KEYS
-        )
+    if connection_settings(entry.options) != (
+        data.device.keep_connection,
+        data.device.idle_disconnect_delay,
+    ) or any(
+        entry.options.get(key) != data.manager.data.get(key)
+        for key in CREDENTIAL_OPTION_KEYS
     ):
         await hass.config_entries.async_reload(entry.entry_id)
         return
