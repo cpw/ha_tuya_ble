@@ -22,7 +22,7 @@ from homeassistant.helpers.update_coordinator import DataUpdateCoordinator
 from .const import (
     DOMAIN,
 )
-from .devices import TuyaBLEData, TuyaBLEEntity, TuyaBLEProductInfo
+from .devices import TuyaBLEData, TuyaBLEEntity, TuyaBLEProductInfo, get_device_info
 from .tuya_ble import TuyaBLEDataPointType, TuyaBLEDevice
 
 _LOGGER = logging.getLogger(__name__)
@@ -548,6 +548,36 @@ class TuyaBLEBinarySensor(TuyaBLEEntity, BinarySensorEntity):
         return result
 
 
+class TuyaBLEConnectionSensor(BinarySensorEntity):
+    """Report the live paired link independently of cached device availability."""
+
+    _attr_has_entity_name = True
+    _attr_should_poll = False
+    _attr_device_class = BinarySensorDeviceClass.CONNECTIVITY
+    _attr_entity_category = EntityCategory.DIAGNOSTIC
+    _attr_translation_key = "connection_state"
+
+    def __init__(self, device: TuyaBLEDevice) -> None:
+        self._device = device
+        self._attr_device_info = get_device_info(device)
+        self._attr_unique_id = f"{device.device_id}-connection_state"
+
+    @property
+    def is_on(self) -> bool:
+        """Whether the BLE link is connected and paired."""
+        return self._device.is_connected
+
+    async def async_added_to_hass(self) -> None:
+        """Track link transitions without opening a connection."""
+        await super().async_added_to_hass()
+        self.async_on_remove(
+            self._device.register_connected_callback(self.async_write_ha_state)
+        )
+        self.async_on_remove(
+            self._device.register_disconnected_callback(self.async_write_ha_state)
+        )
+
+
 async def async_setup_entry(
     hass: HomeAssistant,
     entry: ConfigEntry,
@@ -556,7 +586,12 @@ async def async_setup_entry(
     """Set up the Tuya BLE sensors."""
     data: TuyaBLEData = hass.data[DOMAIN][entry.entry_id]
     mappings = get_mapping_by_device(data.device)
-    entities: list[TuyaBLEBinarySensor] = []
+    entities: list[BinarySensorEntity] = []
+    if data.device.category == "cl" and data.device.product_id in (
+        "mnet9kgf",
+        "v3fzfd2y",
+    ):
+        entities.append(TuyaBLEConnectionSensor(data.device))
     for mapping in mappings:
         if mapping.force_add or data.device.datapoints.has_id(
             mapping.dp_id, mapping.dp_type

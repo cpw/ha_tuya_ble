@@ -78,6 +78,9 @@
     },
     "entity": {
         "binary_sensor": {
+            "connection_state": {
+                "name": "État de la connexion"
+            },
             "fault": {
                 "name": "Défaut"
             },

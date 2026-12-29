@@ -183,3 +183,47 @@ async def test_blind_names(hass: HomeAssistant, motor: TuyaBLEDevice) -> None:
     fallback = f"{get_device_product_info(motor).name} 445566"
     assert get_device_info(motor)["name"] == fallback
     assert await get_device_readable_name(discovery, manager) == fallback
+
+
+@pytest.mark.parametrize("motor", ["mnet9kgf", "v3fzfd2y"], indirect=True)
+async def test_blind_connection_state(hass: HomeAssistant, motor: TuyaBLEDevice):
+    """Report live sessions, including idle release, reconnect and a dropped link."""
+    from custom_components.tuya_ble.binary_sensor import async_setup_entry
+
+    motor._keep_connection = False
+    entry = MockConfigEntry(domain=DOMAIN)
+    hass.data.setdefault(DOMAIN, {})[entry.entry_id] = Mock(device=motor)
+    entities = []
+    await async_setup_entry(hass, entry, entities.extend)
+    (sensor,) = entities
+    sensor.hass = hass
+    sensor.async_write_ha_state = Mock()
+    await sensor.async_added_to_hass()
+    assert sensor.available and not sensor.is_on
+    assert not sensor.should_poll
+    assert sensor.unique_id == "test-device-connection_state"
+
+    def connect():
+        motor._client = Mock(
+            is_connected=True, stop_notify=AsyncMock(), disconnect=AsyncMock()
+        )
+        motor._expected_disconnect = False
+        motor._is_paired = True
+        motor._last_connected_at = 1.0
+        motor._fire_connected_callbacks()
+        assert sensor.is_on
+
+    connect()
+    client = motor._client
+    await motor._execute_disconnect()
+    assert motor.reachable and sensor.available and not sensor.is_on
+    motor._disconnected(client)
+    assert sensor.async_write_ha_state.call_count == 2
+
+    connect()
+    motor._disconnected(motor._client)
+    assert motor.reachable and sensor.available and not sensor.is_on
+    assert sensor.async_write_ha_state.call_count == 4
+    await hass.async_block_till_done()
+    sensor._call_on_remove_callbacks()
+    assert not motor._connected_callbacks and not motor._disconnected_callbacks

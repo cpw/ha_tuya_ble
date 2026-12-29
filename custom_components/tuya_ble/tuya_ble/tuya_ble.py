@@ -752,10 +752,16 @@ class TuyaBLEDevice:
         self._idle_task = None
         await self._execute_disconnect()
 
+    def _clear_pairing(self) -> None:
+        """Notify listeners once, even if the backend omits its disconnect callback."""
+        if self._is_paired:
+            self._is_paired = False
+            self._fire_disconnected_callbacks()
+
     def _disconnected(self, client: BleakClientWithServiceCache) -> None:
         """Disconnected callback."""
         was_paired = self._is_paired
-        self._is_paired = False
+        self._clear_pairing()
         self._clean_input()
         if self._expected_disconnect:
             _LOGGER.debug(
@@ -763,7 +769,6 @@ class TuyaBLEDevice:
                 self.address,
                 self.rssi,
             )
-            self._fire_disconnected_callbacks()
             return
         dropped_client = self._client
         self._client = None
@@ -897,6 +902,7 @@ class TuyaBLEDevice:
             client = self._client
             self._expected_disconnect = True
             self._client = None
+            self._clear_pairing()
             if client and client.is_connected:
                 await client.stop_notify(self._characteristic_notify)
                 await client.disconnect()
@@ -1181,7 +1187,7 @@ class TuyaBLEDevice:
         adapter/proxy slot is freed before the next attempt."""
         client = self._client
         self._client = None
-        self._is_paired = False
+        self._clear_pairing()
         if client is None:
             return
         try:
