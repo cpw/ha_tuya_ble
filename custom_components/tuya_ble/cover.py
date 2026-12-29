@@ -8,6 +8,7 @@ from dataclasses import dataclass
 from datetime import datetime, timezone
 from enum import IntEnum
 import logging
+import time
 from typing import Any
 
 from homeassistant.components.cover import (
@@ -26,7 +27,7 @@ from homeassistant.helpers.update_coordinator import DataUpdateCoordinator
 
 from .const import DOMAIN
 from .devices import TuyaBLEData, TuyaBLEEntity, TuyaBLEProductInfo
-from .tuya_ble import TuyaBLEDataPointType, TuyaBLEDevice
+from .tuya_ble import TuyaBLEDataPoint, TuyaBLEDataPointType, TuyaBLEDevice
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -348,52 +349,87 @@ class TuyaBLECover(TuyaBLEEntity, CoverEntity):
         """Set new target temperature."""
         await self._update_cover_state(TuyaCoverState.CLOSE)
 
-    async def _async_wait_for_position_refresh(self) -> bool:
-        """Refresh current position before sending a blind command."""
-        datapoint_id = self._mapping.cover_position_dp_id
-        if (
-            self.entity_description.key != "ble_blind_controller"
-            or datapoint_id == 0
-        ):
-            return True
-        if await self._device.async_wait_for_datapoint_refresh(datapoint_id):
-            return True
-        _LOGGER.warning(
-            "Skipping cover command for %s because position DP %s was not refreshed",
-            self._device.name,
-            datapoint_id,
+    async def _async_set_datapoint_with_echo(
+        self,
+        datapoint_id: int,
+        datapoint_type: TuyaBLEDataPointType,
+        value: int,
+        match_value: bool = True,
+    ) -> bool:
+        """Send a datapoint and retry once if the blind does not echo it."""
+        datapoint = self._device.datapoints.get_or_create(
+            datapoint_id, datapoint_type, value
         )
+        if self.entity_description.key != "ble_blind_controller":
+            await datapoint.set_value(value)
+            return True
+        for attempt in range(1, 3):
+            echo_received: asyncio.Future[None] = (
+                asyncio.get_running_loop().create_future()
+            )
+            request_started = time.time()
+
+            def handle_update(updates: list[TuyaBLEDataPoint]) -> None:
+                if echo_received.done():
+                    return
+                if any(
+                    update.id == datapoint_id
+                    and update.timestamp >= request_started
+                    and (not match_value or update.value == value)
+                    for update in updates
+                ):
+                    echo_received.set_result(None)
+
+            unsubscribe = self._device.register_callback(handle_update)
+            try:
+                await datapoint.set_value(value)
+                try:
+                    await asyncio.wait_for(echo_received, timeout=2.0)
+                    return True
+                except TimeoutError:
+                    if attempt == 1:
+                        _LOGGER.warning(
+                            "No echo for datapoint %s from %s; retrying command",
+                            datapoint_id,
+                            self._device.name,
+                        )
+                    else:
+                        _LOGGER.warning(
+                            "No echo for datapoint %s from %s after retry; command is unconfirmed",
+                            datapoint_id,
+                            self._device.name,
+                        )
+            finally:
+                unsubscribe()
         return False
 
     async def _update_cover_state(self, state: TuyaCoverState) -> None:
         if self._mapping.cover_state_dp_id != 0:
-            if not await self._async_wait_for_position_refresh():
+            # In some circumstances (presumably due to communication errors or lost packets)
+            # the device does not update its state or accept new commands. Request a status
+            # update if no datapoint report arrives within one second.
+            state_updated_at = datetime.now(timezone.utc)
+            if not await self._update_cover_state_without_validation(state):
                 return
-            # In some circumstances (presumably due to a communication error in between where packets were lost)
-            # It can be the case that the device does not update the state of the cover and does not accept new commands.
-            # This is why a timer is here to verify that the state is updated and to manually request the status update
-            # if no new data has come in within 1 second as it points to a communication error (as happened in tests with
-            # the kcy0x4pi product).
             self._hass.add_job(
                 self._validate_data_update_from_device_and_reconnect_if_needed(
-                    time_now=datetime.now(timezone.utc)
+                    time_now=state_updated_at
                 )
             )
-            await self._update_cover_state_without_validation(state)
             self._update_ha_state_for_cover_state(state)
 
     async def _update_cover_state_without_validation(
         self, state: TuyaCoverState
-    ) -> None:
+    ) -> bool:
         if self._mapping.cover_state_dp_id != 0:
             device_state = self._to_device_state(state)
-            datapoint = self._device.datapoints.get_or_create(
+            return await self._async_set_datapoint_with_echo(
                 self._mapping.cover_state_dp_id,
                 self._mapping.cover_state_dp_type,
                 device_state.value,
+                match_value=False,
             )
-            if datapoint:
-                await datapoint.set_value(device_state.value)
+        return False
 
     async def _validate_data_update_from_device_and_reconnect_if_needed(
         self,
@@ -432,15 +468,11 @@ class TuyaBLECover(TuyaBLEEntity, CoverEntity):
         """Set cover position"""
         position = self._to_device_position(kwargs[ATTR_POSITION])
         if self._mapping.cover_position_set_dp != 0:
-            if not await self._async_wait_for_position_refresh():
-                return
-            datapoint = self._device.datapoints.get_or_create(
+            await self._async_set_datapoint_with_echo(
                 self._mapping.cover_position_set_dp,
                 TuyaBLEDataPointType.DT_VALUE,
                 position,
             )
-            if datapoint:
-                await datapoint.set_value(position)
 
 
 async def async_setup_entry(

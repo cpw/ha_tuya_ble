@@ -455,43 +455,6 @@ class TuyaBLEDevice:
         _LOGGER.debug("%s: Updating", self.address)
         return await self._send_packet(TuyaBLECode.FUN_SENDER_DEVICE_STATUS, bytes())
 
-    async def async_wait_for_datapoint_refresh(
-        self, datapoint_id: int, timeout: float = 5.0
-    ) -> bool:
-        """Request status and wait for a fresh report of one datapoint."""
-        await self._ensure_connected()
-        loop = asyncio.get_running_loop()
-        refreshed: asyncio.Future[None] = loop.create_future()
-        request_started = time.time()
-
-        def handle_update(datapoints: list[TuyaBLEDataPoint]) -> None:
-            if refreshed.done():
-                return
-            if any(
-                datapoint.id == datapoint_id
-                and datapoint.timestamp >= request_started
-                for datapoint in datapoints
-            ):
-                refreshed.set_result(None)
-
-        unsubscribe = self.register_callback(handle_update)
-        try:
-            if not await self.update():
-                return False
-            try:
-                await asyncio.wait_for(refreshed, timeout)
-            except TimeoutError:
-                _LOGGER.warning(
-                    "%s: No fresh datapoint %s after status refresh within %.1f seconds",
-                    self.address,
-                    datapoint_id,
-                    timeout,
-                )
-                return False
-            return True
-        finally:
-            unsubscribe()
-
     async def _update_device_info(self) -> bool:
         if self._device_info is None:
             if self._device_manager:
