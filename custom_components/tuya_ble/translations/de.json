@@ -413,6 +413,9 @@
             }
         },
         "sensor": {
+            "last_connected": {
+                "name": "Zuletzt verbunden"
+            },
             "blind_work_state": {
                 "name": "Motorstatus",
                 "state": {

@@ -227,3 +227,44 @@ async def test_blind_connection_state(hass: HomeAssistant, motor: TuyaBLEDevice)
     await hass.async_block_till_done()
     sensor._call_on_remove_callbacks()
     assert not motor._connected_callbacks and not motor._disconnected_callbacks
+
+
+@pytest.mark.parametrize("motor", ["mnet9kgf", "v3fzfd2y"], indirect=True)
+async def test_blind_last_connected(hass: HomeAssistant, motor: TuyaBLEDevice):
+    """Only successful connections advance the timestamp, including before setup."""
+    from datetime import datetime, timezone
+    from custom_components.tuya_ble.sensor import TuyaBLELastConnectedSensor
+
+    previous = datetime(2025, 1, 1, tzinfo=timezone.utc)
+    sensor = TuyaBLELastConnectedSensor(motor)
+    sensor.hass = hass
+    sensor.async_write_ha_state = Mock()
+    sensor.async_get_last_sensor_data = AsyncMock(
+        return_value=Mock(native_value=previous)
+    )
+    await sensor.async_added_to_hass()
+    assert sensor.native_value == previous
+    assert not sensor.should_poll
+    assert not motor.reachable
+
+    motor._fire_connected_callbacks()
+    connected = sensor.native_value
+    assert connected == motor.last_connected_utc
+    assert connected > previous
+    motor._parse_datapoints_v3(0, 0, bytes.fromhex("03 02 04 0000001b"), 0)
+    motor._fire_disconnected_callbacks()
+    assert sensor.available and sensor.native_value == connected
+    sensor.async_write_ha_state.assert_called_once()
+    sensor._call_on_remove_callbacks()
+    assert not motor._connected_callbacks
+
+    motor._fire_connected_callbacks()
+    reloaded = TuyaBLELastConnectedSensor(motor)
+    reloaded.hass = hass
+    reloaded.async_get_last_sensor_data = AsyncMock(
+        return_value=Mock(native_value=previous)
+    )
+    await reloaded.async_added_to_hass()
+    assert reloaded.native_value == motor.last_connected_utc
+    assert reloaded.native_value > connected
+    reloaded._call_on_remove_callbacks()

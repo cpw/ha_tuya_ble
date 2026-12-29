@@ -2,9 +2,11 @@
 
 from __future__ import annotations
 from dataclasses import dataclass, field
+from datetime import datetime
 import logging
 from typing import Callable
 from homeassistant.components.sensor import (
+    RestoreSensor,
     SensorDeviceClass,
     SensorEntity,
     SensorEntityDescription,
@@ -41,7 +43,7 @@ from .const import (
     PARKSIDE_MOWER_STATUSES,
     PARKSIDE_MOWER_WARNINGS,
 )
-from .devices import TuyaBLEData, TuyaBLEEntity, TuyaBLEProductInfo
+from .devices import TuyaBLEData, TuyaBLEEntity, TuyaBLEProductInfo, get_device_info
 from .tuya_ble import TuyaBLEDataPointType, TuyaBLEDevice
 
 _LOGGER = logging.getLogger(__name__)
@@ -2878,6 +2880,39 @@ class TuyaBLESensor(TuyaBLEEntity, SensorEntity):
         return result
 
 
+class TuyaBLELastConnectedSensor(RestoreSensor):
+    """Remember the latest successful BLE connection even while disconnected."""
+
+    _attr_has_entity_name = True
+    _attr_should_poll = False
+    _attr_device_class = SensorDeviceClass.TIMESTAMP
+    _attr_entity_category = EntityCategory.DIAGNOSTIC
+    _attr_translation_key = "last_connected"
+
+    def __init__(self, device: TuyaBLEDevice) -> None:
+        self._device = device
+        self._attr_device_info = get_device_info(device)
+        self._attr_unique_id = f"{device.device_id}-last_connected"
+
+    async def async_added_to_hass(self) -> None:
+        """Prefer a connection made during startup over a restored timestamp."""
+        await super().async_added_to_hass()
+        previous = await self.async_get_last_sensor_data()
+        self._attr_native_value = self._device.last_connected_utc
+        if (
+            self._attr_native_value is None
+            and previous
+            and isinstance(previous.native_value, datetime)
+        ):
+            self._attr_native_value = previous.native_value
+        self.async_on_remove(self._device.register_connected_callback(self._connected))
+
+    @callback
+    def _connected(self) -> None:
+        self._attr_native_value = self._device.last_connected_utc
+        self.async_write_ha_state()
+
+
 async def async_setup_entry(
     hass: HomeAssistant,
     entry: ConfigEntry,
@@ -2886,7 +2921,7 @@ async def async_setup_entry(
     """Set up the Tuya BLE sensors."""
     data: TuyaBLEData = hass.data[DOMAIN][entry.entry_id]
     mappings = get_mapping_by_device(data.device)
-    entities: list[TuyaBLESensor] = [
+    entities: list[SensorEntity] = [
         TuyaBLESensor(
             hass,
             data.coordinator,
@@ -2908,4 +2943,9 @@ async def async_setup_entry(
                     mapping,
                 )
             )
+    if data.device.category == "cl" and data.device.product_id in (
+        "mnet9kgf",
+        "v3fzfd2y",
+    ):
+        entities.append(TuyaBLELastConnectedSensor(data.device))
     async_add_entities(entities)

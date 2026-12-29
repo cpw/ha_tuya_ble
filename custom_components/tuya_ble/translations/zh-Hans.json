@@ -413,6 +413,9 @@
             }
         },
         "sensor": {
+            "last_connected": {
+                "name": "上次连接时间"
+            },
             "blind_work_state": {
                 "name": "电机状态",
                 "state": {

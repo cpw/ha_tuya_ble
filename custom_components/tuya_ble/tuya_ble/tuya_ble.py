@@ -378,6 +378,7 @@ class TuyaBLEDevice:
         self._reconnect_task: asyncio.Task | None = None
         self._last_connect_error: str | None = None
         self._last_connected_at: float | None = None
+        self._last_connected_utc: datetime | None = None
 
         # Connection policy: hold the link open, or connect on demand and
         # drop it again after idle_disconnect_delay seconds of inactivity.
@@ -690,6 +691,7 @@ class TuyaBLEDevice:
 
     def _fire_connected_callbacks(self) -> None:
         """Fire the callbacks."""
+        self._last_connected_utc = datetime.now(timezone.utc)
         for callback in self._connected_callbacks:
             callback()
 
@@ -1248,6 +1250,11 @@ class TuyaBLEDevice:
     @property
     def last_connect_error(self) -> str | None:
         return self._last_connect_error
+
+    @property
+    def last_connected_utc(self) -> datetime | None:
+        """Wall-clock time of the last successful paired connection."""
+        return self._last_connected_utc
 
     @property
     def last_connected_at(self) -> float | None:
