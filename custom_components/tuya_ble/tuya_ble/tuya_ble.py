@@ -311,9 +311,6 @@ class TuyaBLEDataPoints:
             await self._owner._send_datapoints([dp_id])
 
 
-global_connect_lock = asyncio.Lock()
-
-
 @dataclass
 class TuyaBLEDeviceFunction:
     """Models a code, DP and values"""
@@ -943,7 +940,6 @@ class TuyaBLEDevice:
 
     async def _ensure_connected_once(self) -> None:
         """Run one connect cycle (see _ensure_connected)."""
-        global global_connect_lock
         if self._stopped:
             return
         # An idle disconnect may be in flight; let it finish before reconnecting.
@@ -982,18 +978,15 @@ class TuyaBLEDevice:
                     break
                 attempt += 1
                 try:
-                    async with global_connect_lock:
-                        _LOGGER.debug(
-                            "%s: Connecting; RSSI: %s", self.address, self.rssi
-                        )
-                        client = await establish_connection(
-                            BleakClientWithServiceCache,
-                            self._ble_device,
-                            self.address,
-                            self._disconnected,
-                            use_services_cache=True,
-                            ble_device_callback=lambda: self._ble_device,
-                        )
+                    _LOGGER.debug("%s: Connecting; RSSI: %s", self.address, self.rssi)
+                    client = await establish_connection(
+                        BleakClientWithServiceCache,
+                        self._ble_device,
+                        self.address,
+                        self._disconnected,
+                        use_services_cache=True,
+                        ble_device_callback=lambda: self._ble_device,
+                    )
                 except BleakNotFoundError as ex:
                     self._last_connect_error = str(ex) or "Device not found"
                     _LOGGER.error(
