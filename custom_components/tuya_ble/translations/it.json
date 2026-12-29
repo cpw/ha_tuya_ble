@@ -404,7 +404,20 @@
                 }
             }
         },
+        "cover": {
+            "ble_blind_controller": {
+                "name": "Tapparella"
+            }
+        },
         "sensor": {
+            "blind_work_state": {
+                "name": "Stato del motore",
+                "state": {
+                    "closing": "Chiusura",
+                    "opening": "Apertura",
+                    "idle": "A riposo"
+                }
+            },
             "alarm_lock": {
                 "name": "Allarme",
                 "state": {

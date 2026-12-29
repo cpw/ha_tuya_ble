@@ -404,7 +404,20 @@
                 }
             }
         },
+        "cover": {
+            "ble_blind_controller": {
+                "name": "Rollo"
+            }
+        },
         "sensor": {
+            "blind_work_state": {
+                "name": "Motorstatus",
+                "state": {
+                    "closing": "Schließt",
+                    "opening": "Öffnet",
+                    "idle": "Inaktiv"
+                }
+            },
             "alarm_lock": {
                 "name": "Alarm",
                 "state": {

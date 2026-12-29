@@ -28,8 +28,8 @@ from custom_components.tuya_ble.tuya_ble import (
 
 
 @pytest.fixture
-async def motor() -> TuyaBLEDevice:
-    """Create an AM25A with simulated credentials and transport."""
+async def motor(request: pytest.FixtureRequest) -> TuyaBLEDevice:
+    """Create a blind motor with simulated credentials and transport."""
     manager = Mock()
     manager.get_device_credentials = AsyncMock(
         return_value=TuyaBLEDeviceCredentials(
@@ -37,7 +37,7 @@ async def motor() -> TuyaBLEDevice:
             local_key="0123456789abcdef",
             device_id="test-device",
             category="cl",
-            product_id="dmpnppa5",
+            product_id=getattr(request, "param", "dmpnppa5"),
             device_name="Blind",
             product_model="AM25",
             product_name="BLE Motor",
@@ -51,6 +51,7 @@ async def motor() -> TuyaBLEDevice:
     return device
 
 
+@pytest.mark.parametrize("motor", ["dmpnppa5", "v3fzfd2y", "mnet9kgf"], indirect=True)
 async def test_cover_creates_enum_command_before_first_report(
     hass: HomeAssistant, motor: TuyaBLEDevice
 ) -> None:

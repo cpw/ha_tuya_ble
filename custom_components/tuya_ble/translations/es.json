@@ -411,7 +411,20 @@
                 }
             }
         },
+        "cover": {
+            "ble_blind_controller": {
+                "name": "Persiana"
+            }
+        },
         "sensor": {
+            "blind_work_state": {
+                "name": "Estado del motor",
+                "state": {
+                    "closing": "Cerrando",
+                    "opening": "Abriendo",
+                    "idle": "En reposo"
+                }
+            },
             "alarm_lock": {
                 "name": "Alarma",
                 "state": {

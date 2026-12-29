@@ -331,8 +331,8 @@ See a device marked Experimental you have? We could use real world testing feedb
       <td>—</td>
     </tr>
     <tr>
-      <td rowspan="8"><strong>Covers</strong></td>
-      <td rowspan="8"><code>cl</code></td>
+      <td rowspan="9"><strong>Covers</strong></td>
+      <td rowspan="9"><code>cl</code></td>
       <td>Moes Roller Blind Motor</td>
       <td><code>4pbr8eig</code></td>
       <td>—</td>
@@ -341,6 +341,11 @@ See a device marked Experimental you have? We could use real world testing feedb
       <td>Amazon HeyBlinds</td>
       <td><code>vlwf3ud6</code>, <code>v3fzfd2y</code></td>
       <td>—</td>
+    </tr>
+    <tr>
+      <td>AM25C/AM28C Roller Blind Motor</td>
+      <td><code>mnet9kgf</code></td>
+      <td>Battery level and motor state.</td>
     </tr>
     <tr>
       <td>Tuya Smart Curtain Robot</td>

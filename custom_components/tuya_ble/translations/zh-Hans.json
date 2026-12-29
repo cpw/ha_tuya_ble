@@ -404,7 +404,20 @@
                 }
             }
         },
+        "cover": {
+            "ble_blind_controller": {
+                "name": "卷帘"
+            }
+        },
         "sensor": {
+            "blind_work_state": {
+                "name": "电机状态",
+                "state": {
+                    "closing": "正在关闭",
+                    "opening": "正在打开",
+                    "idle": "空闲"
+                }
+            },
             "alarm_lock": {
                 "name": "报警",
                 "state": {

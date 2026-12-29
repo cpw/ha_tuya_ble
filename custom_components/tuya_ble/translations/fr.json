@@ -422,7 +422,20 @@
                 }
             }
         },
+        "cover": {
+            "ble_blind_controller": {
+                "name": "Store"
+            }
+        },
         "sensor": {
+            "blind_work_state": {
+                "name": "État du moteur",
+                "state": {
+                    "closing": "Fermeture",
+                    "opening": "Ouverture",
+                    "idle": "Au repos"
+                }
+            },
             "alarm_lock": {
                 "name": "Alarme",
                 "state": {

@@ -2485,6 +2485,19 @@ mapping: dict[str, TuyaBLECategorySensorMapping] = {
                     ),
                 ],
             ),
+            "mnet9kgf": [
+                TuyaBLEBatteryMapping(dp_id=13),
+                TuyaBLESensorMapping(
+                    dp_id=7,
+                    description=SensorEntityDescription(
+                        key="cover_work_state",
+                        translation_key="blind_work_state",
+                        entity_category=EntityCategory.DIAGNOSTIC,
+                        device_class=SensorDeviceClass.ENUM,
+                        options=["closing", "opening", "idle"],
+                    ),
+                ),
+            ],
             "ousymtkt": [  # Blind Controller
                 TuyaBLEBatteryMapping(dp_id=13),
             ],
