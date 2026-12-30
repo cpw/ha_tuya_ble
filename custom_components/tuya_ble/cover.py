@@ -11,6 +11,8 @@ import logging
 import time
 from typing import Any
 
+from bleak_retry_connector import BLEAK_RETRY_EXCEPTIONS as BLEAK_EXCEPTIONS
+
 from homeassistant.components.cover import (
     CoverDeviceClass,
     CoverEntityDescription,
@@ -214,6 +216,8 @@ class TuyaBLECover(TuyaBLEEntity, CoverEntity):
     ) -> None:
         super().__init__(hass, coordinator, device, product, mapping.description)
         self._mapping = mapping
+        self._position_update_generation = 0
+        self._position_settle_task: asyncio.Task | None = None
         if product and product.prefer_device_name:
             # The primary cover inherits the device name, including HA overrides.
             self._attr_name = None
@@ -253,6 +257,18 @@ class TuyaBLECover(TuyaBLEEntity, CoverEntity):
     @callback
     def _handle_coordinator_update(self) -> None:
         """Handle updated data from the coordinator."""
+        updates = self._coordinator.last_updates or []
+        if self._device.product_id in {"mnet9kgf", "v3fzfd2y"} and any(
+            update.id == self._mapping.cover_position_dp_id
+            and update.changed_by_device
+            for update in updates
+        ):
+            self._position_update_generation += 1
+            if self._position_settle_task is None or self._position_settle_task.done():
+                self._position_settle_task = self._hass.create_task(
+                    self._async_refresh_after_position_settles()
+                )
+
         _LOGGER.debug(
             "Updated data for %s: %s",
             self._device.name,
@@ -278,6 +294,16 @@ class TuyaBLECover(TuyaBLEEntity, CoverEntity):
                 elif datapoint.value == closing_value:
                     self._attr_is_closing = True
 
+        if self._device.product_id in {"mnet9kgf", "v3fzfd2y"}:
+            work_state = self._device.datapoints[self._mapping.cover_work_state_dp_id]
+            if work_state:
+                if self._device.product_id == "mnet9kgf":
+                    opening_value, closing_value = 0, 1
+                else:
+                    opening_value, closing_value = 1, 2
+                self._attr_is_opening = work_state.value == opening_value
+                self._attr_is_closing = work_state.value == closing_value
+
         if self._mapping.cover_position_dp_id != 0:
             datapoint = self._device.datapoints[self._mapping.cover_position_dp_id]
             if datapoint:
@@ -286,12 +312,14 @@ class TuyaBLECover(TuyaBLEEntity, CoverEntity):
                 )
                 if self._attr_current_cover_position == 0:
                     self._attr_is_closed = True
+                    self._attr_is_opening = False
                     self._attr_is_closing = False
                 else:
                     self._attr_is_closed = False
 
                 if self._attr_current_cover_position == 100:
                     self._attr_is_opening = False
+                    self._attr_is_closing = False
 
         if self._mapping.cover_tilt_dp_id != 0:
             datapoint = self._device.datapoints[self._mapping.cover_tilt_dp_id]
@@ -301,6 +329,40 @@ class TuyaBLECover(TuyaBLEEntity, CoverEntity):
                 )
 
         self.async_write_ha_state()
+
+    async def _async_refresh_after_position_settles(self) -> None:
+        """Refresh motor state after position reports stop changing."""
+        try:
+            while True:
+                generation = self._position_update_generation
+                await asyncio.sleep(2)
+                if generation != self._position_update_generation:
+                    continue
+
+                _LOGGER.debug(
+                    "%s: Position settled; refreshing blind motor state",
+                    self._device.name,
+                )
+                try:
+                    acknowledged = await self._device.update()
+                except BLEAK_EXCEPTIONS + (TimeoutError,):
+                    _LOGGER.debug(
+                        "%s: Failed to refresh motor state after movement",
+                        self._device.name,
+                        exc_info=True,
+                    )
+                    return
+                if not acknowledged:
+                    _LOGGER.debug(
+                        "%s: Motor-state refresh was not acknowledged",
+                        self._device.name,
+                    )
+                    return
+                if generation != self._position_update_generation:
+                    continue
+                return
+        finally:
+            self._position_settle_task = None
 
     async def async_open_cover_tilt(self, **kwargs: Any) -> None:
         """Open the cover tilt."""

@@ -2472,7 +2472,6 @@ mapping: dict[str, TuyaBLECategorySensorMapping] = {
                     "qqdxfdht",
                     "kcy0x4pi",
                     "vlwf3ud6",
-                    "v3fzfd2y",
                 ],  # Blind Controller
                 [
                     TuyaBLEBatteryMapping(dp_id=13),
@@ -2496,7 +2495,20 @@ mapping: dict[str, TuyaBLECategorySensorMapping] = {
                         translation_key="blind_work_state",
                         entity_category=EntityCategory.DIAGNOSTIC,
                         device_class=SensorDeviceClass.ENUM,
-                        options=["closing", "opening", "idle"],
+                        options=["idle", "opening", "closing"],
+                    ),
+                ),
+            ],
+            "v3fzfd2y": [
+                TuyaBLEBatteryMapping(dp_id=13),
+                TuyaBLESensorMapping(
+                    dp_id=7,
+                    description=SensorEntityDescription(
+                        key="cover_work_state",
+                        translation_key="blind_work_state",
+                        entity_category=EntityCategory.DIAGNOSTIC,
+                        device_class=SensorDeviceClass.ENUM,
+                        options=["opening", "closing", "idle"],
                     ),
                 ),
             ],
