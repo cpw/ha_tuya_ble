@@ -19,7 +19,7 @@ from homeassistant.const import (
 from homeassistant.core import CALLBACK_TYPE, Event, HomeAssistant, callback
 from homeassistant.exceptions import ConfigEntryNotReady
 
-from .tuya_ble import TuyaBLEDevice
+from .tuya_ble import TuyaBLEDataPoint, TuyaBLEDevice
 
 from .cloud import HASSTuyaBLEDeviceManager
 from .const import (
@@ -155,6 +155,16 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
 
     coordinator = TuyaBLECoordinator(hass, device)
 
+    # A status packet acknowledgement only confirms that the blind received the
+    # request. It does not mean that the blind has sent all of its datapoints.
+    # Keep track of the DPs declared in the blind's status range so startup can
+    # retry an acknowledged but incomplete refresh.
+    startup_status_dp_ids = (
+        {function.dp_id for function in device.status_range.values()}
+        if device.category == "cl"
+        else set()
+    )
+
     async def _initial_update() -> None:
         """Perform the first update, retrying until the device answers.
 
@@ -172,13 +182,76 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
                 # Cap a single attempt: `_ensure_connected()` retries internally and
                 # can occupy the task for a long time, which would delay the next
                 # real attempt long after the device became reachable again.
-                await asyncio.wait_for(device.update(), 240)
+                reported_dp_ids: set[int] = set()
+                all_status_dps_reported = asyncio.Event()
+
+                @callback
+                def _track_startup_datapoints(
+                    datapoints: list[TuyaBLEDataPoint],
+                ) -> None:
+                    reported_dp_ids.update(
+                        datapoint.id
+                        for datapoint in datapoints
+                        if datapoint.id in startup_status_dp_ids
+                    )
+                    if startup_status_dp_ids.issubset(reported_dp_ids):
+                        all_status_dps_reported.set()
+
+                unregister_callback = (
+                    device.register_callback(_track_startup_datapoints)
+                    if startup_status_dp_ids
+                    else None
+                )
+                try:
+                    acknowledged = await asyncio.wait_for(device.update(), 240)
+                    if not acknowledged:
+                        raise TimeoutError("status request was not acknowledged")
+
+                    if startup_status_dp_ids:
+                        for request_number in (1, 2):
+                            try:
+                                await asyncio.wait_for(
+                                    all_status_dps_reported.wait(), 2
+                                )
+                            except TimeoutError:
+                                pass
+
+                            missing_dp_ids = (
+                                startup_status_dp_ids - reported_dp_ids
+                            )
+                            if not missing_dp_ids:
+                                break
+
+                            if request_number == 1:
+                                _LOGGER.debug(
+                                    "%s: Initial status response omitted DPs %s; "
+                                    "requesting status again",
+                                    address,
+                                    sorted(missing_dp_ids),
+                                )
+                                acknowledged = await asyncio.wait_for(
+                                    device.update(), 240
+                                )
+                                if not acknowledged:
+                                    raise TimeoutError(
+                                        "follow-up status request was not acknowledged"
+                                    )
+
+                        if missing_dp_ids:
+                            raise TimeoutError(
+                                "status response omitted DPs "
+                                f"{sorted(missing_dp_ids)}"
+                            )
+                finally:
+                    if unregister_callback:
+                        unregister_callback()
                 return
             except BLEAK_EXCEPTIONS + (TimeoutError,) as ex:
                 _LOGGER.debug(
-                    "%s: Initial update failed (%s); retrying in %s s",
+                    "%s: Initial update failed (%s: %s); retrying in %s s",
                     address,
                     type(ex).__name__,
+                    ex,
                     delay,
                 )
                 await asyncio.sleep(delay)
