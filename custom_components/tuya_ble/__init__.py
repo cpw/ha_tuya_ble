@@ -160,7 +160,16 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     # Keep track of the DPs declared in the blind's status range so startup can
     # retry an acknowledged but incomplete refresh.
     startup_status_dp_ids = (
-        {function.dp_id for function in device.status_range.values()}
+        {
+            function.dp_id
+            for code, function in device.status_range.items()
+            if code in {
+                "battery_percentage",
+                "control",
+                "percent_state",
+                "work_state",
+            }
+        }
         if device.category == "cl"
         else set()
     )
@@ -238,9 +247,11 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
                                     )
 
                         if missing_dp_ids:
-                            raise TimeoutError(
-                                "status response omitted DPs "
-                                f"{sorted(missing_dp_ids)}"
+                            _LOGGER.warning(
+                                "%s: Startup status refresh remained incomplete "
+                                "after two acknowledged requests; missing DPs %s",
+                                address,
+                                sorted(missing_dp_ids),
                             )
                 finally:
                     if unregister_callback:
